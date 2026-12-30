@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 仅 debug 构建合并：允许本地模拟器通过 http://10.0.2.2 联调宿主 API；
+         release 构建不含此配置，强制走 HTTPS 正式域名 -->
+    <application android:usesCleartextTraffic="true">
+        <activity android:name="cn.touful.jiansheng.RestAlarmTestActivity" android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,25 @@
+diff --git a/android/src/main/java/com/capacitorjs/plugins/clipboard/Clipboard.java b/android/src/main/java/com/capacitorjs/plugins/clipboard/Clipboard.java
+--- a/android/src/main/java/com/capacitorjs/plugins/clipboard/Clipboard.java
++++ b/android/src/main/java/com/capacitorjs/plugins/clipboard/Clipboard.java
+@@ -4,6 +4,8 @@
+ import android.content.ClipDescription;
+ import android.content.ClipboardManager;
+ import android.content.Context;
++import android.os.Build;
++import android.os.PersistableBundle;
+ import com.getcapacitor.Logger;
+ 
+ public class Clipboard {
+@@ -29,6 +31,12 @@
+         ClipData data = ClipData.newPlainText(label, content);
+ 
+         if (data != null && clipboard != null) {
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++                PersistableBundle extras = new PersistableBundle();
++                // Android 13+ hides previews; older Android background readers are not blocked.
++                extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
++                data.getDescription().setExtras(extras);
++            }
+             try {
+                 clipboard.setPrimaryClip(data);
+             } catch (Exception e) {

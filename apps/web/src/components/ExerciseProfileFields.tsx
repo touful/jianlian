@@ -1,0 +1,14 @@
+import { LOAD_TYPES, LOAD_LABELS, TRAINING_PURPOSES, PURPOSE_LABELS, WEIGHT_CONVENTIONS, CONVENTION_LABELS, MUSCLE_TAGS, type ExerciseProfile } from '@jiansheng/shared';
+import DisclosureIcon from './DisclosureIcon';
+
+export default function ExerciseProfileFields({ value, onChange, disabled, cardio }: { value: ExerciseProfile; onChange: (patch: Partial<ExerciseProfile>) => void; disabled?: boolean; cardio: boolean }) {
+  return <details className="mt-3 text-sm"><summary className="disclosure-summary cursor-pointer text-secondary"><span>负荷、用途与搜索标签</span><DisclosureIcon /></summary>
+    <div className="space-y-1.5 pt-1">
+      {!cardio && <><label className="form-row"><span>默认负荷</span><select aria-label="默认负荷" disabled={disabled} value={value.loadType} onChange={e => onChange({ loadType: e.target.value as ExerciseProfile['loadType'], weightConvention: 'unspecified' })} className="form-select">{LOAD_TYPES.map(t => <option key={t} value={t}>{LOAD_LABELS[t]}</option>)}</select></label>
+      <label className="form-row"><span>默认用途</span><select aria-label="默认用途" disabled={disabled} value={value.trainingPurpose} onChange={e => onChange({ trainingPurpose: e.target.value as ExerciseProfile['trainingPurpose'] })} className="form-select">{TRAINING_PURPOSES.filter(t => t !== 'cardio').map(t => <option key={t} value={t}>{PURPOSE_LABELS[t]}</option>)}</select></label>
+      {['external','added','assistance','unknown'].includes(value.loadType) && <label className="form-row"><span>公斤口径</span><select aria-label="默认公斤口径" disabled={disabled} value={value.weightConvention} onChange={e => onChange({ weightConvention: e.target.value as ExerciseProfile['weightConvention'] })} className="form-select">{WEIGHT_CONVENTIONS.map(t => <option key={t} value={t}>{CONVENTION_LABELS[t]}</option>)}</select></label>}</>}
+      <fieldset className="mt-2"><legend className="mb-1 text-secondary">肌肉/部位搜索标签</legend><div className="flex flex-wrap gap-1">{MUSCLE_TAGS.map(t => <button type="button" key={t} disabled={disabled} aria-pressed={value.muscleTags.includes(t)} onClick={() => onChange({ muscleTags: value.muscleTags.includes(t) ? value.muscleTags.filter(v => v !== t) : [...value.muscleTags,t] })} className="touch-button rounded-lg px-2 text-xs aria-pressed:bg-accent-soft aria-pressed:font-semibold aria-pressed:text-accent-text">{t}</button>)}</div></fieldset>
+      <label className="mt-2 block text-secondary">别名（用顿号分隔，最多8个）<input aria-label="动作别名" value={value.aliases.join('、')} disabled={disabled} onChange={e => onChange({ aliases: e.target.value.split('、').map(s => s.trim()) })} onBlur={() => onChange({ aliases: value.aliases.filter(Boolean) })} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-ink outline-none focus:border-accent" /></label>
+    </div>
+  </details>;
+}

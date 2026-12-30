@@ -1,0 +1,19 @@
+packages:
+  - apps/*
+  - packages/*
+patchedDependencies:
+  '@capacitor/android@7.6.9': patches/@capacitor__android@7.6.9.patch
+  '@capacitor/clipboard@7.0.4': patches/@capacitor__clipboard@7.0.4.patch
+  '@aparajita/capacitor-secure-storage@7.1.6': patches/@aparajita__capacitor-secure-storage@7.1.6.patch
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - '@modelcontextprotocol/core@2.3.0'
+  - '@modelcontextprotocol/fastify@2.0.1'
+  - '@modelcontextprotocol/server@2.3.0'
+  - '@modelcontextprotocol/client@2.3.0'

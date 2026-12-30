@@ -1,0 +1,17 @@
+# 可选的容器权限限制。启用前在独立环境验证读写、健康检查和备份。
+# docker compose -f docker-compose.yml -f docker/compose.hardening.yml config --quiet
+services:
+  postgres:
+    # 官方入口以root启动后用su-exec降权，需要CHOWN/SETUID等能力，此处只禁止再提权。
+    security_opt: ['no-new-privileges:true']
+  api:
+    # 镜像以USER node运行，无需任何Linux能力；根文件系统只读，tsx转译缓存写入/tmp。
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ['/tmp:size=64m,mode=1777']
+  web:
+    # nginx主进程以root绑定80端口并切换到nginx用户，只保留所需能力。
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, NET_BIND_SERVICE]

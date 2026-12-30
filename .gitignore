@@ -1,0 +1,79 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# 环境变量与凭据（严禁入库）
+.env
+.env.*
+!.env.example
+!apps/web/.env.android.example
+.npmrc
+*.p12
+*.pfx
+*.crt
+*.sqlite*
+*.dump
+*.sql.gz.part
+*.jks
+*.keystore
+keystore.properties
+local.properties
+/private/
+/releases/
+*.pem
+*.key
+google-services.json
+
+# 日志与临时文件
+*.log
+*.tmp
+logs/
+tmp/
+__pycache__/
+
+# E2E 截图产物（每次运行覆写，不入库；已跟踪的历史截图需手动 git rm --cached）
+scripts/shots/
+
+# Prisma 生成物（可重新生成，体积大）
+apps/api/src/generated/
+
+# 前端
+.vite/
+coverage/
+
+# Android / Capacitor
+apps/web/android/.gradle/
+apps/web/android/app/build/
+apps/web/android/build/
+apps/web/android/local.properties
+apps/web/android/.idea/
+apps/web/android/captures/
+apps/web/android/*.jks
+apps/web/android/*.keystore
+apps/web/android/keystore.properties
+*.apk
+*.aab
+!gradle/wrapper/*.jar
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 备份产物
+backups/
+*.sql.gz
+
+# 本地工具状态
+.mimosa/
+.safe-delete/
+
+# 外部项目参考快照：版本和获取方式见 reference/README.md
+reference/openGym/
+reference/mihealth-api/

@@ -1,0 +1,27 @@
+diff --git a/capacitor/src/main/java/com/getcapacitor/CapacitorWebView.java b/capacitor/src/main/java/com/getcapacitor/CapacitorWebView.java
+--- a/capacitor/src/main/java/com/getcapacitor/CapacitorWebView.java
++++ b/capacitor/src/main/java/com/getcapacitor/CapacitorWebView.java
+@@ -12,6 +12,7 @@
+ import androidx.core.graphics.Insets;
+ import androidx.core.view.ViewCompat;
+ import androidx.core.view.WindowInsetsCompat;
++import org.json.JSONObject;
+ 
+ public class CapacitorWebView extends WebView {
+ 
+@@ -49,7 +50,14 @@
+     @SuppressWarnings("deprecation")
+     public boolean dispatchKeyEvent(KeyEvent event) {
+         if (event.getAction() == KeyEvent.ACTION_MULTIPLE) {
+-            evaluateJavascript("document.activeElement.value = document.activeElement.value + '" + event.getCharacters() + "';", null);
++            String characters = event.getCharacters();
++            if (characters != null) {
++                evaluateJavascript(
++                    "(function(){var e=document.activeElement;if(e&&typeof e.value==='string'){e.value=e.value+" +
++                    JSONObject.quote(characters).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ";}})();",
++                    null
++                );
++            }
+             return false;
+         }
+         return super.dispatchKeyEvent(event);

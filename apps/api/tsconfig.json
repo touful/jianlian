@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@jiansheng/shared": ["../../packages/shared/src/index.ts"],
+      "@jiansheng/shared/*": ["../../packages/shared/src/*"]
+    }
+  },
+  "include": ["src", "prisma", "test", "../../packages/shared/src"]
+}

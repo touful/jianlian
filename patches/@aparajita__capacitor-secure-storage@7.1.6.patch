@@ -1,0 +1,58 @@
+diff --git a/android/src/main/java/com/aparajita/capacitor/securestorage/SecureStorage.java b/android/src/main/java/com/aparajita/capacitor/securestorage/SecureStorage.java
+index 4961b797e01c7b0a55d101bde836b66065abd75b..67495cd16479c9ad87e526bfcca5f925079e9069 100644
+--- a/android/src/main/java/com/aparajita/capacitor/securestorage/SecureStorage.java
++++ b/android/src/main/java/com/aparajita/capacitor/securestorage/SecureStorage.java
+@@ -123,10 +123,12 @@ public class SecureStorage extends Plugin {
+   private void storeDataInKeyStore(String prefixedKey, String data)
+     throws GeneralSecurityException, IOException {
+     // When we get here, we know that the values are not null
+-    getPrefs()
++    if (!getPrefs()
+       .edit()
+       .putString(prefixedKey, encryptString(data, prefixedKey))
+-      .apply();
++      .commit()) {
++      throw new IOException("Failed to persist secure storage data");
++    }
+   }
+ 
+   private String getDataFromKeyStore(String prefixedKey)
+@@ -154,14 +156,20 @@ public class SecureStorage extends Plugin {
+   }
+ 
+   private boolean removeAlias(KeyStore keyStore, String alias)
+-    throws java.security.KeyStoreException {
+-    if (keyStore.containsAlias(alias)) {
++    throws java.security.KeyStoreException, IOException {
++    SharedPreferences prefs = getPrefs();
++    boolean hasAlias = keyStore.containsAlias(alias);
++    boolean existed = hasAlias || prefs.contains(alias);
++
++    if (hasAlias) {
+       keyStore.deleteEntry(alias);
+-      getPrefs().edit().remove(alias).apply();
+-      return true;
+     }
+ 
+-    return false;
++    if (!prefs.edit().remove(alias).commit()) {
++      throw new IOException("Failed to remove secure storage data");
++    }
++
++    return existed;
+   }
+ 
+   private ArrayList<String> getKeysWithPrefix(String prefix)
+@@ -188,6 +196,12 @@ public class SecureStorage extends Plugin {
+     ArrayList<String> keys = getKeysWithPrefix(prefix);
+     KeyStore keyStore = getKeyStore();
+ 
++    for (String key : getPrefs().getAll().keySet()) {
++      if (key.startsWith(prefix) && !keys.contains(key)) {
++        keys.add(key);
++      }
++    }
++
+     for (String key : keys) {
+       removeAlias(keyStore, key);
+     }

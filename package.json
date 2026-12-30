@@ -1,0 +1,27 @@
+{
+  "name": "jiansheng-fitness",
+  "version": "1.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "极简个人健身训练记录系统（Web + Android）",
+  "packageManager": "pnpm@11.1.3+sha512.c85357fe17ca12dd23dd7071822666dfd7e3cb76fe214e3370b5ea2fb34f2a231185509b63e717f3cd0acb38dd3f8d82bcd5e8172400ae678b70ea4fbed0896d",
+  "engines": {
+    "node": ">=24.14.0 <25"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @jiansheng/api --filter @jiansheng/web dev",
+    "dev:api": "pnpm --filter @jiansheng/api dev",
+    "dev:web": "pnpm --filter @jiansheng/web dev",
+    "build": "pnpm -r typecheck && pnpm --filter @jiansheng/web build",
+    "test": "pnpm run test:api && pnpm run test:web",
+    "test:api": "pnpm --filter @jiansheng/api test",
+    "test:web": "pnpm --filter @jiansheng/web test",
+    "test:release": "node --test scripts/android-release.test.mjs",
+    "typecheck": "pnpm -r typecheck",
+    "check:unused": "pnpm -r --filter @jiansheng/api --filter @jiansheng/web check:unused",
+    "lint": "pnpm --filter @jiansheng/web lint",
+    "db:migrate": "pnpm --filter @jiansheng/api db:migrate",
+    "db:seed": "pnpm --filter @jiansheng/api db:seed",
+    "android:sync": "pnpm --filter @jiansheng/web build:android && pnpm --filter @jiansheng/web cap:sync"
+  }
+}

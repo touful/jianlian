@@ -1,0 +1,319 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique @db.VarChar(32)
+  email        String?   @unique @db.VarChar(255)
+  passwordHash String
+  /// 组间休息默认时长（秒）；动作级覆盖见 ExerciseSetting
+  defaultRestSeconds Int     @default(90)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions  Session[]
+  exercises Exercise[]
+  workouts  Workout[]
+  dayTypes  TrainingDayType[]
+  daySchedules TrainingDaySchedule[]
+  cyclePlans TrainingCyclePlan[]
+  exSettings ExerciseSetting[]
+  templates WorkoutTemplate[]
+  mutations WorkoutMutation[]
+  receiptSnapshots ReceiptSnapshot[]
+  mcpToken McpToken?
+  healthConnections HealthConnection[]
+}
+
+/// 每账号一个长期 MCP 凭据；训练只读，另允许本人排期、日类型说明和组间歇设置。密文供查看，摘要鉴权。
+model McpToken {
+  userId Int @id
+  tokenHash String @unique @db.Char(64)
+  tokenCiphertext String?
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TrainingDayType {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  name      String   @db.VarChar(40)
+  kind      String   @db.VarChar(8)
+  color     String   @db.VarChar(16)
+  plan      String   @db.Text
+  notes     String   @db.Text
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schedules TrainingDaySchedule[]
+
+  @@index([userId, isActive, name])
+}
+
+/// 日期快照。排期只允许修改UTC+8明天起；循环来源用于缩短/删除时只清理其仍拥有的安排。
+model TrainingDaySchedule {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  dayTypeId Int?
+  cyclePlanId Int?
+  date      DateTime @db.Date
+  typeName  String   @db.VarChar(40)
+  kind      String   @db.VarChar(8)
+  color     String   @db.VarChar(16)
+  plan      String   @db.Text
+  notes     String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dayType TrainingDayType? @relation(fields: [dayTypeId], references: [id], onDelete: SetNull)
+
+  cyclePlan TrainingCyclePlan? @relation(fields: [cyclePlanId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, date])
+  @@index([cyclePlanId, date])
+}
+
+model TrainingCyclePlan {
+  id Int @id @default(autoincrement())
+  userId Int
+  name String @db.VarChar(40)
+  startDate DateTime @db.Date
+  endDate DateTime @db.Date
+  dayTypeIds Int[]
+  isArchived Boolean @default(false)
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schedules TrainingDaySchedule[]
+
+  @@index([userId, id])
+}
+
+/// Refresh Token 记录：仅存 SHA-256 哈希（64 位十六进制），轮换式失效
+model Session {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  tokenHash  String    @unique @db.Char(64)
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  /// 同一设备的逻辑会话，轮换不改变；退出时整族撤销
+  familyId   String    @default(uuid())
+  consumedAt DateTime?
+  requestHash String?  @db.Char(64)
+  successorId Int?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Exercise {
+  id        Int       @id @default(autoincrement())
+  name      String    @db.VarChar(50)
+  category  String    @db.VarChar(16)
+  equipment String    @default("其他") @db.VarChar(16)
+  /// 仅迁移时匹配固定系统身份生成；目录编辑不更新，用于原旧请求迟到后的解释。
+  legacyRecordProfile Json?
+  muscleTags String[] @default([])
+  aliases String[] @default([])
+  loadType String @default("unknown") @db.VarChar(20)
+  trainingPurpose String @default("unknown") @db.VarChar(16)
+  weightConvention String @default("unspecified") @db.VarChar(16)
+  recordMode String   @default("reps") @db.VarChar(8)
+  cardioType String?  @db.VarChar(16)
+  isSystem  Boolean   @default(false)
+  userId    Int?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user              User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workoutExercises  WorkoutExercise[]
+  userSettings      ExerciseSetting[]
+
+  @@index([userId])
+  @@index([name, userId])
+}
+
+/// 动作级组间休息时长覆盖（按用户隔离；系统动作共享行不可直写用户数据）
+model ExerciseSetting {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  exerciseId  Int
+  restSeconds Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, exerciseId])
+}
+
+model Workout {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises WorkoutExercise[]
+
+  @@index([userId, startedAt])
+}
+
+model WorkoutExercise {
+  id         Int      @id @default(autoincrement())
+  workoutId  Int
+  exerciseId Int
+  order      Int
+  createdAt  DateTime @default(now())
+
+  workout Workout    @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  exercise Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  sets     WorkoutSet[]
+
+  @@index([workoutId])
+  @@index([exerciseId])
+}
+
+/// 动作顺序快照；启动时重新检查动作可用性，不保存完成记录。
+model WorkoutTemplate {
+  id Int @id @default(autoincrement())
+  userId Int
+  name String @db.VarChar(40)
+  exerciseIds Json
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+/// 同一账号的新增操作收据，与业务写入在同一事务提交。
+model WorkoutMutation {
+  id Int @id @default(autoincrement())
+  userId Int
+  key String @db.VarChar(36)
+  fingerprint String @db.Char(64)
+  result Json
+  /// 新大回执只保存不可变同用户快照的引用；旧result不改写。
+  snapshotHash String? @db.Char(64)
+  chargedBytes Int @default(0)
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snapshot ReceiptSnapshot? @relation(fields: [userId, snapshotHash], references: [userId, hash], onDelete: Restrict)
+  @@unique([userId, key])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+/// 不按训练内容合并操作；只对完全相同的序列化回执去重存储，引用均受用户复合外键约束。
+model ReceiptSnapshot {
+  userId Int
+  hash String @db.Char(64)
+  result Json
+  byteSize Int
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mutations WorkoutMutation[]
+  @@id([userId, hash])
+}
+
+/// 全局分钟/日持久预算，进程重启不能绕过；过期窗口显式维护。
+model ReceiptBudget {
+  scope String @id @db.VarChar(32)
+  window DateTime
+  count Int
+  bytes BigInt
+}
+
+/// 仅保存来源摘要，不保存小米登录凭据。
+model HealthConnection {
+  id Int @id @default(autoincrement())
+  userId Int
+  sourceAccount String @db.Char(64)
+  lastCollectedAt DateTime
+  lastImportedAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  days HealthDay[]
+  activities HealthActivity[]
+  @@unique([userId, sourceAccount])
+}
+
+model HealthDay {
+  id Int @id @default(autoincrement())
+  connectionId Int
+  date String @db.VarChar(10)
+  timeZone String @db.VarChar(64)
+  steps Int
+  sourceUpdatedAt DateTime
+  collectedAt DateTime
+  connection HealthConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  @@unique([connectionId, date])
+}
+
+model HealthActivity {
+  id Int @id @default(autoincrement())
+  connectionId Int
+  sourceKey String @db.Char(64)
+  type String @db.VarChar(64)
+  startedAt DateTime
+  durationSeconds Int
+  distanceMeters Float?
+  calories Float?
+  averageHeartRate Float?
+  sourceUpdatedAt DateTime
+  collectedAt DateTime
+  connection HealthConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  @@unique([connectionId, sourceKey])
+  @@index([connectionId, startedAt])
+}
+
+model WorkoutSet {
+  id               Int      @id @default(autoincrement())
+  workoutExerciseId Int
+  weight           Decimal? @db.Decimal(6, 2)
+  reps             Int?
+  loadType         String?  @db.VarChar(20)
+  trainingPurpose  String?  @db.VarChar(16)
+  weightConvention String?  @db.VarChar(16)
+  resistanceNote   String?  @db.VarChar(100)
+  recordType       String   @default("reps") @db.VarChar(8)
+  durationSeconds  Int?
+  setRole          String?  @db.VarChar(8)
+  rir              Int?
+  cardioType       String?  @db.VarChar(16)
+  distanceMeters   Float?
+  rpe              Float?
+  averageHeartRate Int?
+  notes            String? @db.VarChar(500)
+  rounds           Int?
+  workSeconds      Int?
+  recoverySeconds  Int?
+  count            Int?
+  floors           Int?
+  setNumber        Int
+  completedAt      DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  workoutExercise WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+
+  @@index([workoutExerciseId])
+  @@index([completedAt, workoutExerciseId])
+}

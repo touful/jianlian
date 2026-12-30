@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+const mocks = vi.hoisted(() => ({ stats: vi.fn(), list: vi.fn(), trained: vi.fn(), overview: vi.fn(), setOption: vi.fn() }));
+vi.mock('echarts/core', () => ({ use: vi.fn(), init: () => ({ setOption: mocks.setOption, resize: vi.fn(), dispose: vi.fn() }) }));
+vi.mock('../src/stores/auth', () => ({ useAuthStore: (select: (s: unknown) => unknown) => select({ user: { id: 772 } }) }));
+vi.mock('../src/api', () => ({ apiExerciseStats: mocks.stats, apiListExercises: mocks.list, apiTrainedExercises: mocks.trained, apiTrainingOverview: mocks.overview }));
+import ExerciseStats from '../src/pages/ExerciseStats';
+import StatsOverview from '../src/components/StatsOverview';
+import { invalidateReads, putRead } from '../src/api/read-cache';
+const sources = [{ id: 1, startedAt: '2026-10-18T04:00:00Z' }];
+const point = (value: number) => [{ date: '2026-10-18', value, workouts: sources }];
+beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); mocks.trained.mockResolvedValue([]); mocks.list.mockResolvedValue([{ id: 1, name: '混合动作', category: '其他', recordMode: 'cardio', cardioType: 'running' }]); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+it('同步后频率刷新失败仍可打开选择器和刷新趋势，重读成功才更新已练范围', async () => {
+  const initial = [{ exerciseId: 1, workoutCount: 2, lastCompletedAt: '' }];
+  mocks.list.mockResolvedValue([{ id: 1, name: '深蹲', category: '腿' }, { id: 2, name: '腿举', category: '腿' }]);
+  mocks.trained.mockResolvedValueOnce(initial).mockRejectedValueOnce(new Error('500')).mockResolvedValue([{ exerciseId: 2, workoutCount: 3, lastCompletedAt: '' }, ...initial]);
+  mocks.stats.mockResolvedValue({ exercise: { id: 1 }, metric: { maxWeight: point(50) } });
+  putRead('trained', initial, 60000); putRead('stats:1:90d:local', {}, 60000);
+  render(<MemoryRouter><ExerciseStats exerciseId={1} /></MemoryRouter>);
+  await screen.findByRole('img');
+  await act(async () => invalidateReads(['trained', 'stats:1:']));
+  await waitFor(() => expect(mocks.stats).toHaveBeenCalledTimes(2));
+  const open = () => {
+    fireEvent.click(screen.getByRole('button', { name: /更换/ }));
+    const dialog = within(screen.getByRole('dialog', { name: '选择动作' }));
+    fireEvent.click(dialog.getByRole('button', { name: /^腿.*个动作/ }));
+    return dialog;
+  };
+  const old = open(); expect(old.queryByText('腿举')).toBeNull(); expect(old.getByText('深蹲')).toBeTruthy();
+  fireEvent.click(old.getByRole('button', { name: '取消' }));
+  await act(async () => invalidateReads(['trained']));
+  expect(mocks.trained).toHaveBeenCalledTimes(3);
+  expect(open().getAllByRole('button', { name: /深蹲|腿举/ }).map(b => b.textContent?.slice(0, 2))).toEqual(['腿举', '深蹲']);
+  expect(mocks.list).toHaveBeenCalledTimes(1);
+});
+it('按项目距离卡片/图表提示/最近记录单位一致，零工作组不占用指标', async () => {
+  mocks.stats.mockResolvedValue({ exercise: { id: 1 }, metric: { maxWeight: [], maxReps: [], volume: [], durationSeconds: point(4500), distanceMeters: [], workSets: point(0) }, cardioDistances: [{ date: '2026-10-18', cardioType: 'running', value: 9500, workoutIds: [1] }, { date: '2026-10-18', cardioType: 'swimming', value: 500, workoutIds: [1] }] });
+  render(<MemoryRouter><ExerciseStats exerciseId={1} /></MemoryRouter>);
+  const duration = await screen.findByRole('button', { name: '时长' });
+  await waitFor(() => expect(duration.textContent).toContain('1时15分'));
+  expect(screen.queryByRole('button', { name: '外部/附加重量' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '距离', exact: true }));
+  expect(screen.getByRole('button', { name: '距离', exact: true }).textContent).toContain('9.5 km');
+  expect(mocks.setOption.mock.calls.at(-1)![0].tooltip.formatter([{ dataIndex: 0 }])).toBe('2026-10-18<br/>9.5 km');
+  fireEvent.change(screen.getByLabelText('距离项目'), { target: { value: 'swimming' } });
+  expect(screen.getByRole('button', { name: '距离', exact: true }).textContent).toContain('500 米');
+  expect(screen.getByRole('button', { name: '查看 2026-10-18 的训练记录' }).textContent).toContain('500 米');
+  expect(screen.queryByRole('button', { name: '工作组', exact: true })).toBeNull();
+  expect(mocks.stats).toHaveBeenCalledTimes(1);
+});
+it('自重引导只在重量/容量，已查看次数或时长不出现同目标按钮', async () => {
+  mocks.stats.mockResolvedValue({ exercise: { id: 1 }, metric: { maxWeight: point(0), maxReps: point(12), volume: point(0), durationSeconds: point(40), workSets: point(3), distanceMeters: [] } });
+  render(<MemoryRouter><ExerciseStats exerciseId={1} /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: '外部/附加重量' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看次数' }));
+  expect(mocks.setOption.mock.calls.at(-1)![0].yAxis.minInterval).toBe(1);
+  expect(screen.queryByRole('button', { name: '查看次数' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '时长' }));
+  expect(screen.queryByText(/查看次数变化/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /工作组/ })).toBeNull();
+});
+it('普通力量概览不生成静态/有氧零卡片，旧组标记也不进入统计说明', async () => {
+  const now = new Date(), from = new Date(now); from.setDate(from.getDate() - 29); const to = new Date(now); to.setDate(to.getDate() + 1);
+  mocks.overview.mockResolvedValue({ updatedAt: Date.now(), data: { fromDate: from.toISOString().slice(0, 10), toDate: to.toISOString().slice(0, 10), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, totals: { trainingDays: 1, workoutCount: 1, setCount: 4, volume: 100 }, categories: [], days: [], activity: { repsSets: 4, timedSets: 0, staticSeconds: 0, cardioCount: 0, cardioSeconds: 0, cardio: [], workSets: 2, warmupSets: 1, unmarkedSets: 1 } } });
+  render(<MemoryRouter><StatsOverview onExercise={vi.fn()} /></MemoryRouter>);
+  await screen.findByLabelText('训练概览数字');
+  expect(screen.queryByLabelText('计时与有氧')).toBeNull();
+  expect(screen.queryByText('组标记分布')).toBeNull();
+  expect(screen.queryByText(/不推断|训练ID|未标注/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '统计说明' }));
+  expect(within(screen.getByRole('dialog')).queryByText(/工作组|热身|未标注/)).toBeNull();
+  expect(within(screen.getByRole('dialog')).getByText(/完成日统计/)).toBeTruthy();
+});

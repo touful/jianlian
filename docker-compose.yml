@@ -1,0 +1,82 @@
+name: jianlian-selfhost
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 256
+    restart: unless-stopped
+    # 单独限制每个容器的日志大小。
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+    volumes:
+      # 数据库使用专属命名卷，仍需独立备份。
+      - jiansheng_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    # 数据库不直接对外暴露；备份通过 docker exec 执行
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    mem_limit: 384m
+    cpus: 1.0
+    pids_limit: 256
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
+      PG_STATEMENT_TIMEOUT_MS: ${PG_STATEMENT_TIMEOUT_MS:-15000}
+      # 由部署人员填写实际代理地址；禁止无条件信任外部转发头。
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+      ACCESS_TOKEN_EXPIRES_IN: ${ACCESS_TOKEN_EXPIRES_IN:-30m}
+      REFRESH_TOKEN_EXPIRES_IN_DAYS: ${REFRESH_TOKEN_EXPIRES_IN_DAYS:-90}
+      # APK 的 WebView origin 为 http://localhost，跨域携带凭据需精确放行
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN to your HTTPS site origin}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # 仅在 compose 内网暴露，由 web 容器反代
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        VITE_SOURCE_URL: ${VITE_SOURCE_URL:-https://github.com/touful/jianlian}
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 128
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    ports:
+      # 由本机的反向代理终结 HTTPS。
+      - '127.0.0.1:${WEB_PORT:-8080}:80'
+    depends_on:
+      - api
+
+volumes:
+  jiansheng_pgdata:
